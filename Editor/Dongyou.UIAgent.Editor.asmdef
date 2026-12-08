@@ -1,0 +1,7 @@
+{
+  "name": "Dongyou.UIAgent.Editor",
+  "rootNamespace": "Dongyou.UIAgent.Editor",
+  "references": ["UnityEngine.UI", "Unity.TextMeshPro", "Unity.Newtonsoft.Json"],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": true
+}

@@ -1,0 +1,9 @@
+.DS_Store
+.vs/
+*.csproj
+*.sln
+Library/
+Temp/
+UserSettings/
+.env*
+*.log

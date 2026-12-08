@@ -1,0 +1,12 @@
+{
+  "name": "com.dongyou.ui-agent",
+  "version": "0.1.0",
+  "displayName": "UI Agent",
+  "description": "Unity 编辑器内的 AI UI 拼接工作台：资源配置、方案审阅、Prefab 生成与反馈经验。",
+  "unity": "2022.3",
+  "dependencies": {
+    "com.unity.ugui": "1.0.0",
+    "com.unity.textmeshpro": "3.0.9",
+    "com.unity.nuget.newtonsoft-json": "3.2.1"
+  }
+}
