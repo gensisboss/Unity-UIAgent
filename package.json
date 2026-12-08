@@ -1,9 +1,20 @@
 {
   "name": "com.dongyou.ui-agent",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "UI Agent",
-  "description": "Unity 编辑器内的 AI UI 拼接工作台：资源配置、方案审阅、Prefab 生成与反馈经验。",
+  "description": "Unity 编辑器内的 AI UI 拼接工具：按效果图、标注与指定资源直接生成层级清晰的 Prefab，共享生成规范并绑定项目通用控件。",
   "unity": "2022.3",
+  "author": {
+    "name": "gensisboss",
+    "url": "https://github.com/gensisboss"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gensisboss/Unity-UIAgent.git"
+  },
+  "documentationUrl": "https://github.com/gensisboss/Unity-UIAgent/blob/main/README.md",
+  "changelogUrl": "https://github.com/gensisboss/Unity-UIAgent/blob/main/CHANGELOG.md",
+  "keywords": ["editor", "ui", "prefab", "ai"],
   "dependencies": {
     "com.unity.ugui": "1.0.0",
     "com.unity.textmeshpro": "3.0.9",

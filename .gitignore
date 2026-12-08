@@ -7,3 +7,17 @@ Temp/
 UserSettings/
 .env*
 *.log
+# 本机任务、设置、导出结果与临时验证文件不随插件发布。
+Assets/
+ProjectSettings/
+Logs/
+obj/
+bin/
+*.unitypackage
+*.tgz
+Editor/*Temporary.cs
+Editor/*Temporary.cs.meta
+UIAgentPreferences.asset*
+UIAgentSettings.asset*
+credentials*
+secrets*

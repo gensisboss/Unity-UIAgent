@@ -53,7 +53,7 @@ namespace Dongyou.UIAgent.Editor
                         ["components"] = new JArray(t.GetComponents<Component>().Where(c => c != null).Select(c => c.GetType().FullName))
                     }));
                     var rect = (RectTransform)asset.transform;
-                    result.entries.Add(new JObject { ["path"] = path, ["kind"] = "prefab", ["width"] = rect.rect.width,
+                    result.entries.Add(new JObject { ["path"] = path, ["kind"] = "prefab", ["usage"] = "template-reference-or-business-mount", ["width"] = rect.rect.width,
                         ["height"] = rect.rect.height, ["hierarchy"] = hierarchy, ["hierarchyTruncated"] = transforms.Length > 120 });
                     result.allowed.Add(path);
                 }

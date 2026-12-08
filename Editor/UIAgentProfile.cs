@@ -19,7 +19,6 @@ namespace Dongyou.UIAgent.Editor
         public List<TextAsset> ruleDocuments = new List<TextAsset>();
         public string languageComponent = "Framework.Common.LanguageLabel";
         public string languageKeyField = "_dataID";
-        [Tooltip("明确保存的项目经验，可编辑或删除；不会自动训练模型。")]
-        [TextArea(3, 8)] public List<string> memories = new List<string>();
+
     }
 }
