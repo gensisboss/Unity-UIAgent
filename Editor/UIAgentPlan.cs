@@ -9,6 +9,7 @@ namespace Dongyou.UIAgent.Editor
         public float width;
         public float height;
         public string notes;
+        public string[] warnings;
         public PrefabSpec[] prefabs;
 
         [Serializable]
@@ -29,6 +30,7 @@ namespace Dongyou.UIAgent.Editor
             public string type;
             public string role = "content";
             public string asset;
+            public string resourceHint;
             public string spriteName;
             public string template;
             public float[] rect;

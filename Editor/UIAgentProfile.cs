@@ -5,7 +5,6 @@ using UnityEditor;
 
 namespace Dongyou.UIAgent.Editor
 {
-    [CreateAssetMenu(menuName = "UI Agent/项目资源配置", fileName = "UIAgentProfile")]
     public sealed class UIAgentProfile : ScriptableObject
     {
         [Tooltip("可以拖入文件夹、单个 Prefab 或 Sprite。只允许模型使用明确配置的资源。")]

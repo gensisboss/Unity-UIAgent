@@ -8,7 +8,8 @@ namespace Dongyou.UIAgent.Editor
     [CreateAssetMenu(menuName = "UI Agent/界面任务", fileName = "UIAgentTask")]
     public sealed class UIAgentTask : ScriptableObject
     {
-        public UIAgentProfile profile;
+        [HideInInspector] public UIAgentProfile profile;
+        [HideInInspector] public DefaultAsset taskFolder;
         public string interfaceName = "NewView";
         [Tooltip("拖入当前界面的 Texture 文件夹，也可补充专属 Prefab。")]
         public List<UnityEngine.Object> exclusiveResources = new List<UnityEngine.Object>();

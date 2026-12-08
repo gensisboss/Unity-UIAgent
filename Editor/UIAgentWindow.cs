@@ -17,8 +17,9 @@ namespace Dongyou.UIAgent.Editor
         int tab;
         string planText = "";
         string feedbackText = "";
-        string status = "先创建项目配置与界面任务，指定资源范围后开始。";
+        string status = "新建任务时选择已有文件夹，配置资源后开始。";
         bool projectFeedback;
+        bool advanced;
         bool busy;
         CancellationTokenSource cancellation;
         Texture2D preview;
@@ -57,6 +58,7 @@ namespace Dongyou.UIAgent.Editor
         void SelectTask(UIAgentTask value)
         {
             task = value;
+            if (task != null) UIAgentTasks.EnsureSettings(task);
             planText = task != null ? task.currentPlan ?? "" : "";
             UIAgentPreferences.instance.lastTaskGuid = task != null ? AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(task)) : "";
             UIAgentPreferences.instance.Persist();
@@ -70,18 +72,28 @@ namespace Dongyou.UIAgent.Editor
             {
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    var selected = (UIAgentTask)EditorGUILayout.ObjectField("当前界面任务", task, typeof(UIAgentTask), false);
-                    if (selected != task) SelectTask(selected);
-                    if (GUILayout.Button("新建任务", GUILayout.Width(88))) CreateTask();
-                    if (GUILayout.Button("新建项目配置", GUILayout.Width(108))) CreateProfile();
+                    var currentFolder = task != null ? (task.taskFolder != null ? task.taskFolder : task.outputFolder) : null;
+                    var selected = (DefaultAsset)EditorGUILayout.ObjectField("任务文件夹", currentFolder, typeof(DefaultAsset), false);
+                    if (selected != currentFolder) Guard(() =>
+                    {
+                        if (selected == null) { SelectTask(null); return; }
+                        SelectTask(UIAgentTasks.OpenFolder(AssetDatabase.GetAssetPath(selected), task != null ? task.profile : null));
+                        tab = 0;
+                    });
+                    if (GUILayout.Button("新建任务", GUILayout.Width(88))) Guard(CreateTask);
                 }
             }
             tab = GUILayout.Toolbar(tab, new[] { "任务与资源", "模型连接", "方案与生成", "反馈经验", "版本记录" });
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button("查看任务规范")) Guard(UIAgentRules.OpenBase);
+                if (GUILayout.Button("扩充项目任务规范")) Guard(UIAgentRules.OpenProject);
+            }
             scroll = EditorGUILayout.BeginScrollView(scroll);
             using (new EditorGUI.DisabledScope(busy))
             {
                 if (tab == 1) DrawConnection();
-                else if (task == null) EditorGUILayout.HelpBox("先创建或选择一个界面任务。项目配置可以供多个任务共用。", MessageType.Info);
+                else if (task == null) EditorGUILayout.HelpBox("点击新建任务，选择已有文件夹即可。该文件夹用于保存本次生成的所有结果。", MessageType.Info);
                 else if (tab == 0) DrawTask();
                 else if (tab == 2) DrawPlan();
                 else if (tab == 3) DrawFeedback();
@@ -98,30 +110,14 @@ namespace Dongyou.UIAgent.Editor
 
         void CreateTask()
         {
-            string path = EditorUtility.SaveFilePanelInProject("保存界面任务", "UIAgentTask", "asset", "建议放到 Assets/Editor/UIAgent；不要放入运行时资源包。");
+            string selected = AssetDatabase.GetAssetPath(Selection.activeObject);
+            string initial = AssetDatabase.IsValidFolder(selected) ? Path.GetFullPath(selected) : Application.dataPath;
+            string path = EditorUtility.OpenFolderPanel("选择已有任务文件夹（所有生成结果保存到此处）", initial, "");
             if (string.IsNullOrEmpty(path)) return;
-            var asset = CreateInstance<UIAgentTask>();
-            if (task != null) asset.profile = task.profile;
-            AssetDatabase.CreateAsset(asset, path);
-            AssetDatabase.SaveAssets();
-            SelectTask(asset);
+            string folder = UIAgentTasks.AssetFolder(path);
+            SelectTask(UIAgentTasks.OpenFolder(folder, task != null ? task.profile : null));
             tab = 0;
-        }
-
-        void CreateProfile()
-        {
-            string path = EditorUtility.SaveFilePanelInProject("保存项目配置", "UIAgentProfile", "asset", "项目内多个界面可以共用此配置。");
-            if (string.IsNullOrEmpty(path)) return;
-            var profile = CreateInstance<UIAgentProfile>();
-            AssetDatabase.CreateAsset(profile, path);
-            if (task != null)
-            {
-                Undo.RecordObject(task, "设置 UI Agent 配置");
-                task.profile = profile;
-                EditorUtility.SetDirty(task);
-            }
-            AssetDatabase.SaveAssets();
-            Selection.activeObject = profile;
+            status = "已关联任务文件夹：" + folder + "。再次选择同一文件夹会打开原任务。";
         }
 
         static void Field(SerializedObject so, string name, string label)
@@ -133,10 +129,11 @@ namespace Dongyou.UIAgent.Editor
         {
             var so = new SerializedObject(task);
             so.Update();
-            Field(so, "profile", "项目配置");
             Field(so, "interfaceName", "界面名称");
-            Field(so, "exclusiveResources", "当前界面专属资源");
-            Field(so, "outputFolder", "输出文件夹（覆盖默认值）");
+            if (task.taskFolder != null) EditorGUILayout.LabelField("关联文件夹", AssetDatabase.GetAssetPath(task.taskFolder));
+            FolderField(new SerializedObject(task.profile), "commonResources", "通用资源文件夹");
+            FolderField(so, "exclusiveResources", "专属资源文件夹");
+            Field(so, "outputFolder", "所有生成结果保存到");
             Field(so, "designSize", "设计尺寸");
             Field(so, "frameworkProvidesNavigation", "标题 / 资源条 / 返回由框架提供");
             Field(so, "requirements", "界面要求");
@@ -148,27 +145,41 @@ namespace Dongyou.UIAgent.Editor
             if (task.profile != null)
             {
                 EditorGUILayout.Space();
-                EditorGUILayout.LabelField("项目公共资源（所有使用该配置的任务共享）", EditorStyles.boldLabel);
+                advanced = EditorGUILayout.Foldout(advanced, "高级设置（字体、框架与规范）", true);
+                if (advanced)
+                {
                 var profile = new SerializedObject(task.profile);
                 profile.Update();
-                Field(profile, "commonResources", "通用资源文件夹 / Prefab");
                 Field(profile, "frameworkPrefabs", "框架组合（不生成进内容）");
-                Field(profile, "font", "TMP 字体");
-                Field(profile, "outputFolder", "默认输出文件夹");
+                Field(profile, "font", "TMP 字体（可稍后补齐）");
                 Field(profile, "projectRules", "项目规范 / 公共组件约定");
                 Field(profile, "ruleDocuments", "规范文档");
                 Field(profile, "languageComponent", "多语言组件类型全名");
                 Field(profile, "languageKeyField", "多语言 Key 字段名");
                 if (profile.ApplyModifiedProperties()) AssetDatabase.SaveAssets();
+                }
             }
-            EditorGUILayout.HelpBox("只扫描指定资源。框架负责的标题栏、顶部资源条和返回区不会参与内容拼接；活动自身 banner、说明和倒计时仍保留。", MessageType.Info);
+            EditorGUILayout.HelpBox("只扫描指定文件夹；找不到资源时保留节点并留空引用，生成说明会列出待补资源。框架提供的标题栏和返回区仍不生成。", MessageType.Info);
             if (GUILayout.Button("检查资源与输出目录")) Guard(() =>
             {
                 var catalog = Collect(task);
                 string output = OutputFolder(task);
                 ReadAnnotation(task.annotationFile);
-                status = $"找到 {catalog.entries.Count} 项可用资源，输出：{output}/UIAgentDrafts。";
+                status = $"找到 {catalog.entries.Count} 项可用资源；所有生成结果直接保存到：{output}。";
             });
+        }
+
+        static void FolderField(SerializedObject so, string property, string label)
+        {
+            var entries = so.FindProperty(property);
+            var current = entries.arraySize > 0 ? entries.GetArrayElementAtIndex(0).objectReferenceValue as DefaultAsset : null;
+            EditorGUI.BeginChangeCheck();
+            var next = (DefaultAsset)EditorGUILayout.ObjectField(label, current, typeof(DefaultAsset), false);
+            if (!EditorGUI.EndChangeCheck()) return;
+            if (next != null && !AssetDatabase.IsValidFolder(AssetDatabase.GetAssetPath(next))) return;
+            entries.arraySize = next != null ? 1 : 0;
+            if (next != null) entries.GetArrayElementAtIndex(0).objectReferenceValue = next;
+            if (so.ApplyModifiedProperties()) AssetDatabase.SaveAssets();
         }
 
         void FilePicker(string label, string value, string extensions, Action<string> set)
@@ -232,7 +243,7 @@ namespace Dongyou.UIAgent.Editor
 
         void DrawPlan()
         {
-            EditorGUILayout.HelpBox("生成时将所选效果图、标注、资源路径与 Prefab 层级摘要、项目规范和反馈发送给已配置的模型服务。先审阅结构，再创建独立版本目录。", MessageType.Info);
+            EditorGUILayout.HelpBox("生成时将所选效果图、标注、资源路径与 Prefab 层级摘要、项目规范和反馈发送给已配置的模型服务。审阅后，所有结果直接保存到指定文件夹；同名文件会自动加后缀。", MessageType.Info);
             if (GUILayout.Button("Agent 分析 / 根据反馈修改方案", GUILayout.Height(30))) Analyze();
             EditorGUILayout.LabelField("当前方案（可直接编辑 JSON）", EditorStyles.boldLabel);
             planText = EditorGUILayout.TextArea(planText, GUILayout.MinHeight(280));
@@ -253,7 +264,7 @@ namespace Dongyou.UIAgent.Editor
                     string output = UIAgentGenerator.Generate(task, plan);
                     Selection.activeObject = AssetDatabase.LoadMainAssetAtPath(output);
                     EditorGUIUtility.PingObject(Selection.activeObject);
-                    status = "已生成 " + plan.prefabs.Length + " 个 Prefab：" + output + "。尚需视觉验收和业务绑定。";
+                    status = "已生成 " + plan.prefabs.Length + " 个 Prefab：" + output + "。待补项 " + plan.warnings.Length + " 项，详见生成说明；尚需视觉验收和业务绑定。";
                 });
             }
             if (!string.IsNullOrEmpty(task.lastOutput))
@@ -265,6 +276,7 @@ namespace Dongyou.UIAgent.Editor
 
         UIAgentPlan SavePlan(string text, string source)
         {
+            UIAgentRules.Read();
             var plan = UIAgentValidator.Parse(text);
             UIAgentValidator.Validate(plan, task, Collect(task));
             string json = JsonConvert.SerializeObject(plan, Formatting.Indented);
@@ -277,7 +289,7 @@ namespace Dongyou.UIAgent.Editor
                 AssetDatabase.SaveAssets();
             }
             planText = json;
-            status = "方案校验通过，当前版本 v" + task.versions.Count + "。校验不等于运行态验收。";
+            status = "结构校验通过，当前版本 v" + task.versions.Count + "。待补项：" + plan.warnings.Length + "；缺失资源节点保留，校验不等于验收。";
             return plan;
         }
 
@@ -297,12 +309,14 @@ namespace Dongyou.UIAgent.Editor
                 Require(!string.IsNullOrEmpty(target.referenceImage) || !string.IsNullOrEmpty(target.annotationFile), "请至少选择效果图或标注。");
                 string taskSnapshot = JsonUtility.ToJson(target);
                 string profileSnapshot = JsonUtility.ToJson(target.profile);
+                string rulesSnapshot = UIAgentRules.Read();
+                string projectRulesSnapshot = Rules(target.profile);
                 var context = new JObject
                 {
                     ["name"] = target.interfaceName, ["width"] = target.designSize.x, ["height"] = target.designSize.y,
                     ["requirements"] = target.requirements, ["frameworkProvidesNavigation"] = target.frameworkProvidesNavigation,
                     ["frameworkPrefabs"] = new JArray(catalog.framework), ["resources"] = catalog.entries,
-                    ["projectRules"] = Rules(target.profile), ["annotation"] = ReadAnnotation(target.annotationFile),
+                    ["projectRules"] = projectRulesSnapshot, ["annotation"] = ReadAnnotation(target.annotationFile),
                     ["projectMemories"] = new JArray(target.profile.memories), ["feedback"] = new JArray(target.feedback),
                     ["previousPlan"] = target.currentPlan
                 };
@@ -313,7 +327,8 @@ namespace Dongyou.UIAgent.Editor
                 string response = await UIAgentModelClient.Request(prefs.baseUrl, prefs.model, prefs.responses, key, context, target.referenceImage, source.Token);
                 source.Token.ThrowIfCancellationRequested();
                 Require(this != null && target != null && task == target && JsonUtility.ToJson(target) == taskSnapshot &&
-                    JsonUtility.ToJson(target.profile) == profileSnapshot, "分析期间配置发生变化，结果未应用，请按新配置重新分析。");
+                    JsonUtility.ToJson(target.profile) == profileSnapshot && UIAgentRules.Read() == rulesSnapshot &&
+                    Rules(target.profile) == projectRulesSnapshot, "分析期间配置或任务规范发生变化，结果未应用，请按新配置重新分析。");
                 planText = response;
                 tab = 2;
                 SavePlan(response, "Agent 生成");

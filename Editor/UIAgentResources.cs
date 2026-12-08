@@ -69,7 +69,7 @@ namespace Dongyou.UIAgent.Editor
                 }
                 Require(result.entries.Count <= 2000, "资源范围超过 2000 项，请缩小通用资源文件夹或指定单个 Prefab。");
             }
-            Require(result.allowed.Count > 0, "没有可用资源。请指定资源文件夹，并确保切图已按 Sprite 导入。");
+            // 空目录或没有匹配资源也允许搭建节点，未匹配引用由校验器标记为待补。
             return result;
         }
 
@@ -83,10 +83,10 @@ namespace Dongyou.UIAgent.Editor
 
         public static Sprite LoadSprite(string path, string spriteName)
         {
+            if (string.IsNullOrEmpty(path)) return null;
             var sprites = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Sprite>().ToArray();
             if (!string.IsNullOrEmpty(spriteName)) return sprites.FirstOrDefault(s => s.name == spriteName);
-            Require(sprites.Length <= 1, "多 Sprite 资源必须指定 spriteName：" + path);
-            return sprites.FirstOrDefault();
+            return sprites.Length == 1 ? sprites[0] : null;
         }
 
         public static JObject ReadAnnotation(string path)

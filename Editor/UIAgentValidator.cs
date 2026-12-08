@@ -24,6 +24,7 @@ namespace Dongyou.UIAgent.Editor
             Require(Size(plan.width) && Size(plan.height), "画布尺寸必须在 1–8192 之间。");
             Require(plan.width == task.designSize.x && plan.height == task.designSize.y, "方案画布尺寸与任务设置不一致。");
             Require(plan.prefabs != null && plan.prefabs.Length > 0 && plan.prefabs.Length <= 30, "方案应包含 1–30 个 Prefab。");
+            var warnings = new List<string>();
             var built = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var prefab in plan.prefabs)
             {
@@ -56,34 +57,43 @@ namespace Dongyou.UIAgent.Editor
                     }
                     if (node.type == "image" || node.type == "prefab")
                     {
-                        Require(!string.IsNullOrEmpty(node.asset) && catalog.allowed.Contains(node.asset), "方案引用未授权资源或框架资源：" + node.asset);
-                        if (node.type == "image") Require(LoadSprite(node.asset, node.spriteName) != null, "Sprite 不存在：" + node.asset);
-                        else
+                        if (task.frameworkProvidesNavigation && !string.IsNullOrEmpty(node.asset))
+                            Require(!IsFrameworkPath(node.asset, catalog), "框架资源不得出现在内容 Prefab：" + node.asset);
+                        bool available = !string.IsNullOrEmpty(node.asset) && catalog.allowed.Contains(node.asset);
+                        if (available && node.type == "image") available = LoadSprite(node.asset, node.spriteName) != null;
+                        if (available && node.type == "prefab")
                         {
-                            Require(node.asset.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase), "嵌套资源须为 Prefab。");
-                            var asset = AssetDatabase.LoadAssetAtPath<GameObject>(node.asset);
-                            Require(asset != null && asset.transform is RectTransform, "Prefab 缺少 RectTransform：" + node.asset);
-                            if (task.frameworkProvidesNavigation)
+                            var asset = node.asset.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase) ? AssetDatabase.LoadAssetAtPath<GameObject>(node.asset) : null;
+                            available = asset != null && asset.transform is RectTransform;
+                            if (available && task.frameworkProvidesNavigation)
                                 Require(!AssetDatabase.GetDependencies(node.asset, true).Any(p => IsFrameworkPath(p, catalog)), "嵌套 Prefab 含页面框架：" + node.asset);
-                            foreach (Transform child in asset.GetComponentsInChildren<Transform>(true))
+                            if (available) foreach (Transform child in asset.GetComponentsInChildren<Transform>(true))
                                 Require(GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(child.gameObject) == 0, "资源含 Missing Script：" + node.asset);
+                        }
+                        if (!available)
+                        {
+                            if (!string.IsNullOrEmpty(node.asset)) node.resourceHint = node.asset;
+                            node.asset = "";
+                            warnings.Add($"待补资源：{prefab.name}/{node.name}（{node.type}，{node.resourceHint ?? "未匹配"}）。节点保留，引用留空。" );
                         }
                     }
                     if (node.type == "template") Require(node.template != null && built.Contains(node.template), "拆分模板必须先定义：" + node.template);
                     if (node.type == "text")
                     {
-                        Require(task.profile.font != null, "项目配置中需指定 TMP 字体。");
+                        if (task.profile.font == null) warnings.Add($"待补 TMP 字体：{prefab.name}/{node.name}，文本节点保留。");
                         Require(Finite(node.fontSize) && node.fontSize > 0 && node.fontSize <= 300, "字号无效。");
                         if (!node.dynamic)
                         {
-                            Require(!string.IsNullOrWhiteSpace(node.textKey), "固定文本缺少真实 TextKey：" + node.name);
+                            if (string.IsNullOrWhiteSpace(node.textKey)) warnings.Add($"待补真实 TextKey：{prefab.name}/{node.name}，固定文本不能视为本地化已完成。");
                             var type = LanguageType(task.profile);
-                            Require(type != null && typeof(MonoBehaviour).IsAssignableFrom(type) && !type.IsAbstract, "未找到多语言组件，请在项目配置中设置类型全名。");
+                            if (type == null || !typeof(MonoBehaviour).IsAssignableFrom(type) || type.IsAbstract)
+                                warnings.Add($"待补多语言组件：{prefab.name}/{node.name}，保留 TMP 节点。");
                         }
                     }
                 }
                 built.Add(prefab.name);
             }
+            plan.warnings = warnings.Distinct().ToArray();
         }
 
         public static Type LanguageType(UIAgentProfile profile) => AppDomain.CurrentDomain.GetAssemblies()
